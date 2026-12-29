@@ -1,64 +1,81 @@
 # WINHELLO2hashcat
 
-## About
+Extract a Windows Hello PIN verifier from offline Windows artifacts and crack
+it with [Hashcat](https://hashcat.net) mode `28100`.
 
-With this tool one can extract the "hash" from a WINDOWS HELLO PIN. This hash can be cracked with [Hashcat](https://hashcat.net), more precisely with the plugin `-m 28100`.
-
-This tool is extensivly tested with:
-- WIN_10 21H1 and 21H2
-- WIN_11.
-
-Please read this post for more information: https://hashcat.net/forum/thread-10461.html
-
+Tested with Windows 10 (21H1/21H2) and Windows 11. See the original
+[Hashcat forum post](https://hashcat.net/forum/thread-10461.html) for background.
 
 ## Requirements
-The Python-package `dpapick3` is needed.
+
+- Python 3.9+
+- [dpapick3](https://pypi.org/project/dpapick3/)
 
 ## Usage
-```
-λ python WINHELLO2hashcat.py --help
-usage: WINHELLO2hashcat.py [--verbose] --cryptokeys <crypo keys directory> --masterkey <user masterkey directory> --system <system hive> --security <security hive> [--pinguid <pinguid>|--ngc <ngc directory>] [--software <software hive>]
 
-optional arguments:
-  -h, --help            show this help message and exit
-  --verbose             Verbose mode
-  --cryptokeys CRYPTOKEYS
-                        The "\Windows\ServiceProfiles\LocalService\AppData\Roaming\Microsoft\Crypto\Keys" directory
-  --masterkey MASTERKEY
-                        The "\Windows\System32\Microsoft\Protect\S-1-5-18\User" directory
-  --system SYSTEM       The "\Windows\System32\config\SYSTEM" hive"
-  --security SECURITY   The "\Windows\System32\config\SECURITY" hive"
-  --pinguid PINGUID     The PIN guid
-  --ngc NGC             The "\Windows\ServiceProfiles\LocalService\AppData\Local\Microsoft\Ngc" directory
-  --software SOFTWARE   The "\Windows\System32\config\SOFTWARE" hive"
-  --windows PATH        The windows offline directory. It will autodetect the system, security, masterkey, cryptokeys, ngc and software arguments
-```
-- **CRYPTOKEYS**-folder, **MASTERKEY**-folder, **SYSTEM** and **SECURITY** hives are mandatory
-- **NGC**-folder or PIN_GUID is mandatory.
-- **SOFTWARE** hive is optional; only needed to print the username
+### Full Windows directory
 
-## Remarks
-- On systems with a TPM (hardware or firmware versions), this script will **not** work because the needed keys are protected.
-- When working with a mounted or live image, this script needs to be executed as an **admin** and the NGC-folder requires **SYSTEM-privilege**.
-- Use these two commands first in order to the script can correctly acces the NGC-folder:
+If you have a complete Windows directory (live, mounted, or extracted):
+
+```powershell
+python WINHELLO2hashcat.py --windows "D:\Windows"
+```
+
+`--windows` expects the Windows installation directory itself, not the drive
+root. It auto-detects the standard `SYSTEM`, `SECURITY`, `SOFTWARE`,
+masterkey, `Crypto\Keys`, and `Ngc` paths. Any explicit path option overrides
+the detected default.
+
+### Explicit paths
+
+For exported pass each path directly:
+
+```powershell
+python WINHELLO2hashcat.py `
+  --cryptokeys "path\to\Microsoft\Crypto\Keys" `
+  --masterkey "path\to\Microsoft\Protect\S-1-5-18\User" `
+  --system "path\to\SYSTEM" `
+  --security "path\to\SECURITY" `
+  --ngc "path\to\Microsoft\Ngc" `
+  --software "path\to\SOFTWARE"
+```
+
+Use `--pinguid "{GUID}"` instead of `--ngc` to target a single PIN protector.
+`--software` is optional;
+
+Add `--verbose` for diagnostic output. Run `--help` for all options.
+
+## Options
+
+| Option | Required | Description |
+|---|---|---|
+| `--windows PATH` | No | Windows installation directory (e.g. `D:\Windows`) |
+| `--cryptokeys PATH` | Yes* | `...\Windows\ServiceProfiles\LocalService\AppData\Roaming\Microsoft\Crypto\Keys` directory |
+| `--masterkey PATH` | Yes* | `...\Windows\System32\Microsoft\Protect\S-1-5-18\User` directory |
+| `--system PATH` | Yes* | `SYSTEM` registry hive |
+| `--security PATH` | Yes* | `SECURITY` registry hive |
+| `--ngc PATH` | One of these | `...\Windows\ServiceProfiles\LocalService\AppData\Local\Microsoft\Ngc` directory |
+| `--pinguid GUID` | One of these | PIN GUID to use instead of scanning NGC |
+| `--software PATH` | No | `SOFTWARE` hive, adds usernames when using `--ngc` |
+| `--verbose` | No | Verbose output |
+
+\* Not required when `--windows` supplies the defaults.
+
+## Notes
+
+- TPM-backed protectors are not supported; the PIN key must use a software
+  protector.
+- Non-GUID entries in the NGC directory, such as `PregenPool`, are ignored.
+- When working with a live system or mounted image, run as admin; the NGC
+  directory may require SYSTEM-level access.
+- Use these two commands in order to correctly acces the NGC-folder:
 > TAKEOWN /f %windir%\ServiceProfiles\LocalService\AppData\Local\Microsoft\Ngc /r /D Y
 
 > ICACLS %windir%\ServiceProfiles\LocalService\AppData\Local\Microsoft\Ngc /grant "%username%":(F) /t
-- Screenshot of login screen where PIN is asked. Notice that Windows does an auto-enter after the correct number of digits is entered.  
-<p align="center">
-  <img 
-    width="300"
-    height="400"
-    src="https://user-images.githubusercontent.com/25983612/141965671-13faf0e1-1fca-4dad-9e6c-50ac6f8bf90d.png"
-  </p>
-  
-- Screenshot of login where PIN is asked, but this time there is a letter/symbol added. Notice that there is **no auto-enter** anymore, but an arrow is added to the field.
-<p align="center">
-  <img 
-    width="300"
-    height="400"
-    src="https://user-images.githubusercontent.com/25983612/141985995-0b7ff0bd-16d9-4d6a-9440-cbc53acda340.png"
-  </p>
 
-- This script is provided as-is. Please report any issues.
-- Happy cracking!
+## Credits
+
+Inspired by `ngccryptokeysdec.py` by
+[@tijldeneut](https://github.com/tijldeneut/dpapilab-ng/blob/main/ngccryptokeysdec.py).
+
+Script authors: mneitsabes and Banaanhangwagen. License: MIT.
